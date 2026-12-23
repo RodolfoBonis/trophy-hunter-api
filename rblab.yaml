@@ -1,0 +1,19 @@
+# Cadastro na plataforma RbLab. Ligações e tags aparecem em https://lab.rodolfodebonis.com.br
+version: 1
+system:
+  name: trophy-hunter
+  title: Trophy Hunter
+  description: Troféus da Steam e da PSN.
+components:
+  - name: trophy-hunter-api
+    title: Trophy Hunter API
+    description: API, sincronização com a Steam e a PSN e worker de IA.
+    type: service
+    role: API
+    namespace: trophy-hunter
+    tags: [go, postgres, redis, ia]
+    provides:
+      - name: trophy-hunter-api
+        title: Trophy Hunter API
+        spec: api/openapi.yaml
+    uses: [keycloak, gravitee]
