@@ -17,7 +17,7 @@ permissions:
 jobs:
   get_commit_messages:
     runs-on: ubuntu-latest
-    if: ${{ github.event.workflow_run.conclusion == 'success' && !contains(github.event.workflow_run.head_commit.message, '[skip ci]') }}
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && !contains(github.event.workflow_run.head_commit.message, '[skip ci]') }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -46,8 +46,12 @@ jobs:
 
   build_and_deploy:
     needs: get_commit_messages
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && !contains(github.event.workflow_run.head_commit.message, '[skip ci]') }}
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && !contains(github.event.workflow_run.head_commit.message, '[skip ci]') }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+      id-token: write
     outputs:
       version: ${{ env.VERSION }}
     steps:
@@ -76,6 +80,12 @@ jobs:
       - name: Setup ArgoCD CLI
         uses: imajeetyadav/argocd-cli@v1
 
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: sa-east-1
+
       - name: Increment version
         run: |
           bash ./.config/scripts/increment_version.sh
@@ -91,23 +101,9 @@ jobs:
           git pull --rebase origin main
           git push origin HEAD:main
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ secrets.AWS_REGION }}
-
       - name: Login to Amazon ECR
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Ensure ECR repository exists
-        run: |
-          for repo in trophy-hunter-api trophy-hunter-ai-worker; do
-            aws ecr describe-repositories --repository-names "rodolfobonis/$repo" >/dev/null 2>&1 \
-              || aws ecr create-repository --repository-name "rodolfobonis/$repo" >/dev/null
-          done
 
       - name: Preset Image Name
         run: |
